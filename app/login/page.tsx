@@ -73,7 +73,7 @@ export default function LoginPage() {
           <div className="text-center mb-8">
             <div className="text-6xl mb-4">🚚</div>
             <h1 className="text-3xl font-bold text-gray-900 mb-2">GoCarriage</h1>
-            <p className="text-gray-600">Transporter Portal - Login</p>
+            <p className="text-gray-600">Operator Portal - Login</p>
           </div>
 
           <form onSubmit={handleLogin} className="space-y-5">

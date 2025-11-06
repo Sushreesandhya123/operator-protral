@@ -57,9 +57,9 @@ class OperatorService {
         // Only append if it's actually a File object
         if (value instanceof File && value.size > 0) {
           cleanedFormData.append(key, value);
-          console.log(`✅ Including file field: ${key}`, value.name);
+          // console.log(`✅ Including file field: ${key}`, value.name);
         } else {
-          console.log(`⏭️  Skipping empty/invalid file field: ${key}`);
+          // console.log(`⏭️  Skipping empty/invalid file field: ${key}`);
         }
       } else {
         // For non-file fields, append as-is
@@ -118,52 +118,34 @@ class OperatorService {
  /**
  * ✅ PUT /api/operator/:id - Update operator profile with FormData (form fields + files)
  */
-async updateOperatorProfileWithFiles(operatorId: number | string, formData: FormData): Promise<OperatorProfile> {
+async updateOperatorProfileWithFiles(
+  operatorId: number | string, 
+  formData: FormData
+): Promise<OperatorProfile> {
   try {
-    console.log('📤 OPERATOR SERVICE: Updating operator profile with files...');
+    console.log('\n📤 OPERATOR SERVICE: Starting file upload...');
     console.log('📤 Operator ID:', operatorId);
     
-    // Log FormData contents for debugging
-    this.logFormDataPayload(formData, 'FORM DATA FOR FILE UPLOAD');
+    // Log FormData contents
+    this.logFormDataPayload(formData, 'SENDING FORMDATA TO BACKEND');
 
-    console.log('🚀 SENDING UPDATE REQUEST to:', API_ENDPOINTS.UPDATE_OPERATOR.replace(':id', operatorId.toString()));
-    console.log('Content-Type: multipart/form-data');
+    // ✅ IMPORTANT: Don't set Content-Type header manually
+    // Browser will automatically set it to multipart/form-data
+    const response = await apiClient.put<OperatorProfile>(
+      API_ENDPOINTS.UPDATE_OPERATOR.replace(':id', operatorId.toString()),
+      formData
+    );
 
-    // Determine the correct API client signature
-    let response;
-    
-    try {
-      // Try with config object first
-      response = await apiClient.put<OperatorProfile>(
-        API_ENDPOINTS.UPDATE_OPERATOR.replace(':id', operatorId.toString()),
-        formData,
-        {
-          headers: {
-            'Content-Type': 'multipart/form-data',
-          },
-          timeout: 30000,
-        }
-      );
-    } catch (configError: any) {
-      console.log('🔄 Config approach failed, trying without config...');
-      
-      // Try without config (headers will be set automatically by browser for FormData)
-      response = await apiClient.put<OperatorProfile>(
-        API_ENDPOINTS.UPDATE_OPERATOR.replace(':id', operatorId.toString()),
-        formData
-      );
-    }
-
-    console.log('✅ OPERATOR SERVICE: Profile updated successfully with files');
-    this.logResponseData(response.data, 'UPDATE WITH FILES - SUCCESS');
+    console.log('✅ OPERATOR SERVICE: File upload successful');
+    this.logResponseData(response.data, 'FILE UPLOAD SUCCESS');
     
     return response.data;
   } catch (error: any) {
-    console.error('❌ OPERATOR SERVICE: Error updating operator profile with files:', error);
+    console.error('❌ OPERATOR SERVICE: Error during file upload:', error);
     
     if (error.response?.data) {
-      console.error('❌ OPERATOR SERVICE: Error response:', error.response.data);
-      throw new Error(error.response.data.message || 'Failed to update profile with files');
+      console.error('❌ Backend error:', error.response.data);
+      throw new Error(error.response.data.message || 'Failed to upload files');
     } else if (error.message) {
       throw new Error(error.message);
     } else {

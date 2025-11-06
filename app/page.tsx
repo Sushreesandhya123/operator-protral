@@ -54,7 +54,7 @@ export default function HomePage() {
             <p className="text-xl md:text-2xl text-blue-100 gap-2 mb-8">
               Your Complete Transport Management Solution
             </p>
-            <h3 className="text-xl md:text-4xl font-bold text-white mb-4">Vehicle Owner Portal</h3>
+            <h3 className="text-xl md:text-4xl font-bold text-white mb-4">Operator Portal</h3>
           </div>
 
           {/* CTA Buttons */}

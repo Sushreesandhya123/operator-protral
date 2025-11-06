@@ -130,17 +130,62 @@ export default function OperatorProfilePage() {
 
   // ✅ File change handler
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, files } = e.target;
-    if (files?.[0]) {
-      console.log(`📄 FILE SELECTED - ${name}:`, files[0].name, files[0].type, files[0].size);
-      
-      setDocuments(prev => ({
-        ...prev,
-        [name]: files[0],
-      }));
-      console.log(`✅ File stored in state: ${name}`);
-    }
-  };
+  const { name, files } = e.target;
+  
+  console.log(`\n📁 FILE INPUT CHANGED: ${name}`);
+  console.log(`   Files array length: ${files?.length || 0}`);
+  
+  if (!files || files.length === 0) {
+    console.log(`   ❌ No files selected`);
+    setDocuments(prev => ({
+      ...prev,
+      [name]: null,
+    }));
+    return;
+  }
+  
+  const file = files[0];
+  
+  // ✅ Validate file type
+  const validMimeTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/jpg'];
+  if (!validMimeTypes.includes(file.type)) {
+    toast.error(`❌ Invalid file type for ${name}. Allowed: PDF, JPG, JPEG, PNG`);
+    e.target.value = ''; // Clear input
+    setDocuments(prev => ({
+      ...prev,
+      [name]: null,
+    }));
+    return;
+  }
+  
+  // ✅ Validate file size (5MB max)
+  const maxSize = 5 * 1024 * 1024;
+  if (file.size > maxSize) {
+    toast.error(`❌ File size exceeds 5MB limit for ${name}`);
+    e.target.value = ''; // Clear input
+    setDocuments(prev => ({
+      ...prev,
+      [name]: null,
+    }));
+    return;
+  }
+  
+  console.log(`   ✅ File Details:`);
+  console.log(`      Name: ${file.name}`);
+  console.log(`      Type: ${file.type}`);
+  console.log(`      Size: ${(file.size / 1024).toFixed(2)} KB`);
+  console.log(`      Instance: ${file instanceof File ? '✅ File Object' : '❌ Not a File'}`);
+  
+  // ✅ CRITICAL: Store actual File object (not reference, but the object itself)
+  setDocuments(prev => {
+    const updated = {
+      ...prev,
+      [name]: file, // Store the actual File object
+    };
+    console.log(`   ✅ Stored in state:`, updated[name as keyof typeof updated]);
+    return updated;
+  });
+};
 
   const validateForm = (): boolean => {
     const required = [
@@ -169,28 +214,20 @@ export default function OperatorProfilePage() {
     return true;
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+const handleSubmit = async (e: React.FormEvent) => {
   e.preventDefault();
 
-  if (!validateForm()) {
-    return;
-  }
+  if (!validateForm()) return;
 
   setSubmitting(true);
 
   try {
-    console.clear();
-    console.log('═══════════════════════════════════════════════════');
-    console.log('🚀 OPERATOR PROFILE: FORM SUBMISSION STARTED');
-    console.log('═══════════════════════════════════════════════════\n');
-
     if (!operator?.id) {
       toast.error('Operator profile not found. Please login again.');
       setSubmitting(false);
       return;
     }
 
-    // ✅ Prepare payload data
     const payload = {
       ownerName: formData.operatorName,
       email: formData.email,
@@ -211,119 +248,99 @@ export default function OperatorProfilePage() {
       branchAddress: formData.branchAddress,
     };
 
-    // ✅ Check if any files are selected
-    const hasFiles = 
-      documents.panUpload || 
-      documents.aadhaarUpload || 
-      documents.gstUpload || 
-      documents.drivingLicenceUpload;
-
-    console.log('📊 HAS FILES:', hasFiles ? '✅ YES - USING FormData' : '❌ NO - USING JSON\n');
+    const hasValidFiles =
+      documents.panUpload instanceof File ||
+      documents.aadhaarUpload instanceof File ||
+      documents.gstUpload instanceof File ||
+      documents.drivingLicenceUpload instanceof File;
 
     let updatedOperator;
 
-    if (hasFiles) {
-      // ✅ USE FormData WHEN FILES EXIST
-      console.log('═══════════════════════════════════════════════════');
-      console.log('📤 PATH: FormData with Files');
-      console.log('═══════════════════════════════════════════════════\n');
-
+    if (hasValidFiles) {
       const formDataToSend = new FormData();
-      
-      // ✅ Append text fields
-      console.log('📋 APPENDING TEXT FIELDS:');
-      Object.keys(payload).forEach(key => {
-        const value = payload[key as keyof typeof payload];
-        if (value !== undefined && value !== null) {
-          formDataToSend.append(key, value.toString());
-          console.log(`  ✅ ${key}: ${value}`);
+
+      // 🧩 Append all text fields EXCEPT file-related keys
+      Object.entries(payload).forEach(([key, value]) => {
+        if (value !== undefined && value !== null && value !== '') {
+          formDataToSend.append(key, String(value));
         }
       });
 
-      console.log('\n📎 APPENDING FILE FIELDS:');
-      
-      // Verify files exist before appending
-      if (documents.panUpload) {
-        console.log(`  📄 panUpload file details:`, documents.panUpload);
+      // ✅ Append only actual files if present
+      if (documents.panUpload instanceof File) {
         formDataToSend.append('panUpload', documents.panUpload);
-        console.log(`  ✅ panUpload appended: ${documents.panUpload.name}`);
-      } else {
-        console.log(`  ❌ panUpload: No file selected`);
-      }
-      
-      if (documents.aadhaarUpload) {
-        console.log(`  📄 aadhaarUpload file details:`, documents.aadhaarUpload);
-        formDataToSend.append('aadhaarUpload', documents.aadhaarUpload);
-        console.log(`  ✅ aadhaarUpload appended: ${documents.aadhaarUpload.name}`);
-      } else {
-        console.log(`  ❌ aadhaarUpload: No file selected`);
-      }
-      
-      if (documents.gstUpload) {
-        console.log(`  📄 gstUpload file details:`, documents.gstUpload);
-        formDataToSend.append('gstCertificateUpload', documents.gstUpload);
-        console.log(`  ✅ gstCertificateUpload appended: ${documents.gstUpload.name}`);
-      } else {
-        console.log(`  ❌ gstCertificateUpload: No file selected`);
-      }
-      
-      if (documents.drivingLicenceUpload) {
-        console.log(`  📄 drivingLicenceUpload file details:`, documents.drivingLicenceUpload);
-        formDataToSend.append('drivingLicenceUpload', documents.drivingLicenceUpload);
-        console.log(`  ✅ drivingLicenceUpload appended: ${documents.drivingLicenceUpload.name}`);
-      } else {
-        console.log(`  ❌ drivingLicenceUpload: No file selected`);
       }
 
-      // Double check FormData contents
-      console.log('\n🔍 FINAL FORM DATA VERIFICATION:');
+      if (documents.aadhaarUpload instanceof File) {
+        formDataToSend.append('aadhaarUpload', documents.aadhaarUpload);
+      }
+
+      if (documents.gstUpload instanceof File) {
+        formDataToSend.append('gstCertificateUpload', documents.gstUpload);
+      }
+
+      if (documents.drivingLicenceUpload instanceof File) {
+        formDataToSend.append('drivingLicenceUpload', documents.drivingLicenceUpload);
+      }
+
+      // 🔍 Debug log: verify what's being sent
+      console.log('\n📤 FormData being sent:');
       for (const [key, value] of formDataToSend.entries()) {
         if (value instanceof File) {
-          console.log(`  📄 ${key}:`, value.name, `(File: ${value.size} bytes)`);
+          console.log(`  ✅ ${key}: [File] ${value.name} (${(value.size / 1024).toFixed(2)} KB)`);
         } else {
-          console.log(`  📝 ${key}:`, value);
+          console.log(`  📝 ${key}: ${value}`);
         }
       }
 
-      updatedOperator = await operatorService.updateOperatorProfileWithFiles(operator.id, formDataToSend);
+
       
-      // Update document URLs
+      // 🔥 Call API with multipart/form-data
+      updatedOperator = await operatorService.updateOperatorProfileWithFiles(
+        operator.id,
+        formDataToSend
+      );
+
+      // ✅ Safely extract file URLs from response
+      const panUploadUrl =
+        typeof updatedOperator?.panUpload === 'string' ? updatedOperator.panUpload : '';
+      const aadhaarUploadUrl =
+        typeof updatedOperator?.aadhaarUpload === 'string' ? updatedOperator.aadhaarUpload : '';
+      const gstUrl =
+        typeof updatedOperator?.gstCertificateUpload === 'string'
+          ? updatedOperator.gstCertificateUpload
+          : '';
+      const drivingLicenceUrl =
+        typeof updatedOperator?.drivingLicenceUpload === 'string'
+          ? updatedOperator.drivingLicenceUpload
+          : '';
+
       setDocumentUrls({
-        panUpload: updatedOperator.panUpload || '',
-        aadhaarUpload: updatedOperator.aadhaarUpload || '',
-        gstCertificateUpload: updatedOperator.gstCertificateUpload || '',
-        drivingLicenceUpload: updatedOperator.drivingLicenceUpload || '',
+        panUpload: panUploadUrl,
+        aadhaarUpload: aadhaarUploadUrl,
+        gstCertificateUpload: gstUrl,
+        drivingLicenceUpload: drivingLicenceUrl,
       });
 
-      // Clear file inputs
+      // Clear local file state
       setDocuments({
         panUpload: null,
         aadhaarUpload: null,
         gstUpload: null,
         drivingLicenceUpload: null,
       });
-
     } else {
-      // ✅ USE JSON ONLY (NO FILES)
-      console.log('═══════════════════════════════════════════════════');
-      console.log('📤 PATH: JSON Only (No Files Selected)');
-      console.log('═══════════════════════════════════════════════════\n');
-
+      // No files → send as JSON payload
+      console.log('\n📤 No files to upload, sending JSON payload');
       updatedOperator = await operatorService.updateOperatorProfile(operator.id, payload);
     }
 
-    // ✅ Update profile status
+    // ✅ Update UI state
     const isComplete = operatorService.isProfileComplete(updatedOperator);
     setProfileStatus(isComplete);
-    console.log('\n✅ Profile Status:', isComplete ? 'COMPLETE ✅' : 'INCOMPLETE ❌');
 
     toast.success('Profile updated successfully!');
-
-    // ✅ Redirect to dashboard
-    setTimeout(() => {
-      router.push('/dashboard');
-    }, 1500);
-
+    setTimeout(() => router.push('/dashboard'), 1500);
   } catch (error: any) {
     console.error('❌ ERROR:', error);
     toast.error(error.message || 'Failed to update profile');
@@ -331,6 +348,9 @@ export default function OperatorProfilePage() {
     setSubmitting(false);
   }
 };
+
+
+
 
   const handleSaveLater = () => {
     router.push('/dashboard');
@@ -561,138 +581,216 @@ export default function OperatorProfilePage() {
             </div>
 
             {/* Government Documents Section */}
-            <div>
-              <SectionHeader title="Government Documents" icon="🆔" section="documents" />
-              {expandedSections.documents && (
-                <div className="bg-gray-50 p-6 rounded-lg space-y-6 mb-6 border border-gray-200">
-                  {/* PAN */}
-                  <div className="border-2 border-dashed border-purple-300 p-6 rounded-lg bg-purple-50">
-                    <div className="flex justify-between items-center mb-3">
-                      <label className="block text-sm font-semibold text-gray-700">PAN Number *</label>
-                      {documentUrls.panUpload && (
-                        <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded">✓ Uploaded</span>
-                      )}
-                    </div>
-                    <input
-                      type="text"
-                      name="panNumber"
-                      value={formData.panNumber}
-                      onChange={handleChange}
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 mb-3"
-                      placeholder="Enter PAN number"
-                      required
-                    />
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-700 mb-2">Upload Document *</label>
-                      <input
-                        type="file"
-                        name="panUpload"
-                        onChange={handleFileChange}
-                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
-                        accept=".pdf,.jpg,.jpeg,.png"
-                      />
-                      {documents.panUpload && (
-                        <p className="text-sm text-green-600 mt-2">✓ {documents.panUpload.name}</p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Aadhar */}
-                  <div className="border-2 border-dashed border-purple-300 p-6 rounded-lg bg-purple-50">
-                    <div className="flex justify-between items-center mb-3">
-                      <label className="block text-sm font-semibold text-gray-700">Aadhar Number *</label>
-                      {documentUrls.aadhaarUpload && (
-                        <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded">✓ Uploaded</span>
-                      )}
-                    </div>
-                    <input
-                      type="text"
-                      name="aadhaarNumber"
-                      value={formData.aadhaarNumber}
-                      onChange={handleChange}
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 mb-3"
-                      placeholder="Enter Aadhar number"
-                      required
-                    />
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-700 mb-2">Upload Document *</label>
-                      <input
-                        type="file"
-                        name="aadhaarUpload"
-                        onChange={handleFileChange}
-                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
-                        accept=".pdf,.jpg,.jpeg,.png"
-                      />
-                      {documents.aadhaarUpload && (
-                        <p className="text-sm text-green-600 mt-2">✓ {documents.aadhaarUpload.name}</p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* GST Certificate (Optional) */}
-                  <div className="border-2 border-dashed border-gray-300 p-6 rounded-lg bg-gray-100 opacity-75">
-                    <div className="flex justify-between items-center mb-3">
-                      <label className="block text-sm font-semibold text-gray-700">GST Certificate (Optional)</label>
-                      {documentUrls.gstCertificateUpload && (
-                        <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded">✓ Uploaded</span>
-                      )}
-                    </div>
-                    <input
-                      type="text"
-                      name="gstNumber"
-                      value={formData.gstNumber}
-                      onChange={handleChange}
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 mb-3"
-                      placeholder="Enter GST number"
-                    />
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-700 mb-2">Upload Document</label>
-                      <input
-                        type="file"
-                        name="gstUpload"
-                        onChange={handleFileChange}
-                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
-                        accept=".pdf,.jpg,.jpeg,.png"
-                      />
-                      {documents.gstUpload && (
-                        <p className="text-sm text-green-600 mt-2">✓ {documents.gstUpload.name}</p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Driving Licence (Optional) */}
-                  <div className="border-2 border-dashed border-gray-300 p-6 rounded-lg bg-gray-100 opacity-75">
-                    <div className="flex justify-between items-center mb-3">
-                      <label className="block text-sm font-semibold text-gray-700">Driving Licence (Optional)</label>
-                      {documentUrls.drivingLicenceUpload && (
-                        <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded">✓ Uploaded</span>
-                      )}
-                    </div>
-                    <input
-                      type="text"
-                      name="drivingLicenceNumber"
-                      value={formData.drivingLicenceNumber}
-                      onChange={handleChange}
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 mb-3"
-                      placeholder="Enter driving licence number"
-                    />
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-700 mb-2">Upload Document</label>
-                      <input
-                        type="file"
-                        name="drivingLicenceUpload"
-                        onChange={handleFileChange}
-                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
-                        accept=".pdf,.jpg,.jpeg,.png"
-                      />
-                      {documents.drivingLicenceUpload && (
-                        <p className="text-sm text-green-600 mt-2">✓ {documents.drivingLicenceUpload.name}</p>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
+          {/* Government Documents Section */}
+<div>
+  <SectionHeader title="Government Documents" icon="🆔" section="documents" />
+  {expandedSections.documents && (
+    <div className="bg-gray-50 p-6 rounded-lg space-y-6 mb-6 border border-gray-200">
+      
+      {/* PAN Upload */}
+      <div className="border-2 border-dashed border-purple-300 p-6 rounded-lg bg-purple-50">
+        <div className="flex justify-between items-center mb-3">
+          <label className="block text-sm font-semibold text-gray-700">PAN Number *</label>
+          {documentUrls.panUpload && typeof documentUrls.panUpload === 'string' && documentUrls.panUpload.trim() ? (
+            <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded">✓ Uploaded</span>
+          ) : null}
+        </div>
+        
+        <input
+          type="text"
+          name="panNumber"
+          value={formData.panNumber}
+          onChange={handleChange}
+          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 mb-3"
+          placeholder="Enter PAN number"
+          required
+        />
+        
+        <div>
+          <label className="block text-sm font-semibold text-gray-700 mb-2">Upload Document *</label>
+          <input
+            type="file"
+            name="panUpload"
+            onChange={handleFileChange}
+            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+            accept=".pdf,.jpg,.jpeg,.png"
+          />
+          
+          {/* Show selected file from state */}
+          {documents.panUpload && documents.panUpload instanceof File && (
+            <p className="text-sm text-green-600 mt-2">✓ Selected: {documents.panUpload.name}</p>
+          )}
+          
+          {/* Show uploaded file from backend */}
+          {!documents.panUpload && documentUrls.panUpload && typeof documentUrls.panUpload === 'string' && documentUrls.panUpload.trim() && (
+            <div className="text-sm text-blue-600 mt-2">
+              <p>✓ Uploaded: <span className="font-semibold">{documentUrls.panUpload.split('/').pop()}</span></p>
+              <a 
+                href={documentUrls.panUpload} 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="text-blue-500 underline hover:text-blue-700"
+              >
+                View File
+              </a>
             </div>
+          )}
+        </div>
+      </div>
+
+      {/* Aadhar Upload */}
+      <div className="border-2 border-dashed border-purple-300 p-6 rounded-lg bg-purple-50">
+        <div className="flex justify-between items-center mb-3">
+          <label className="block text-sm font-semibold text-gray-700">Aadhar Number *</label>
+          {documentUrls.aadhaarUpload && typeof documentUrls.aadhaarUpload === 'string' && documentUrls.aadhaarUpload.trim() ? (
+            <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded">✓ Uploaded</span>
+          ) : null}
+        </div>
+        
+        <input
+          type="text"
+          name="aadhaarNumber"
+          value={formData.aadhaarNumber}
+          onChange={handleChange}
+          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 mb-3"
+          placeholder="Enter Aadhar number"
+          required
+        />
+        
+        <div>
+          <label className="block text-sm font-semibold text-gray-700 mb-2">Upload Document *</label>
+          <input
+            type="file"
+            name="aadhaarUpload"
+            onChange={handleFileChange}
+            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+            accept=".pdf,.jpg,.jpeg,.png"
+          />
+          
+          {/* Show selected file from state */}
+          {documents.aadhaarUpload && documents.aadhaarUpload instanceof File && (
+            <p className="text-sm text-green-600 mt-2">✓ Selected: {documents.aadhaarUpload.name}</p>
+          )}
+          
+          {/* Show uploaded file from backend */}
+          {!documents.aadhaarUpload && documentUrls.aadhaarUpload && typeof documentUrls.aadhaarUpload === 'string' && documentUrls.aadhaarUpload.trim() && (
+            <div className="text-sm text-blue-600 mt-2">
+              <p>✓ Uploaded: <span className="font-semibold">{documentUrls.aadhaarUpload.split('/').pop()}</span></p>
+              <a 
+                href={documentUrls.aadhaarUpload} 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="text-blue-500 underline hover:text-blue-700"
+              >
+                View File
+              </a>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* GST Certificate (Optional) */}
+      <div className="border-2 border-dashed border-gray-300 p-6 rounded-lg bg-gray-100 opacity-75">
+        <div className="flex justify-between items-center mb-3">
+          <label className="block text-sm font-semibold text-gray-700">GST Certificate (Optional)</label>
+          {documentUrls.gstCertificateUpload && typeof documentUrls.gstCertificateUpload === 'string' && documentUrls.gstCertificateUpload.trim() ? (
+            <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded">✓ Uploaded</span>
+          ) : null}
+        </div>
+        
+        <input
+          type="text"
+          name="gstNumber"
+          value={formData.gstNumber}
+          onChange={handleChange}
+          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 mb-3"
+          placeholder="Enter GST number"
+        />
+        
+        <div>
+          <label className="block text-sm font-semibold text-gray-700 mb-2">Upload Document</label>
+          <input
+            type="file"
+            name="gstUpload"
+            onChange={handleFileChange}
+            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+            accept=".pdf,.jpg,.jpeg,.png"
+          />
+          
+          {/* Show selected file from state */}
+          {documents.gstUpload && documents.gstUpload instanceof File && (
+            <p className="text-sm text-green-600 mt-2">✓ Selected: {documents.gstUpload.name}</p>
+          )}
+          
+          {/* Show uploaded file from backend */}
+          {!documents.gstUpload && documentUrls.gstCertificateUpload && typeof documentUrls.gstCertificateUpload === 'string' && documentUrls.gstCertificateUpload.trim() && (
+            <div className="text-sm text-blue-600 mt-2">
+              <p>✓ Uploaded: <span className="font-semibold">{documentUrls.gstCertificateUpload.split('/').pop()}</span></p>
+              <a 
+                href={documentUrls.gstCertificateUpload} 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="text-blue-500 underline hover:text-blue-700"
+              >
+                View File
+              </a>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Driving Licence (Optional) */}
+      <div className="border-2 border-dashed border-gray-300 p-6 rounded-lg bg-gray-100 opacity-75">
+        <div className="flex justify-between items-center mb-3">
+          <label className="block text-sm font-semibold text-gray-700">Driving Licence (Optional)</label>
+          {documentUrls.drivingLicenceUpload && typeof documentUrls.drivingLicenceUpload === 'string' && documentUrls.drivingLicenceUpload.trim() ? (
+            <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded">✓ Uploaded</span>
+          ) : null}
+        </div>
+        
+        <input
+          type="text"
+          name="drivingLicenceNumber"
+          value={formData.drivingLicenceNumber}
+          onChange={handleChange}
+          className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 mb-3"
+          placeholder="Enter driving licence number"
+        />
+        
+        <div>
+          <label className="block text-sm font-semibold text-gray-700 mb-2">Upload Document</label>
+          <input
+            type="file"
+            name="drivingLicenceUpload"
+            onChange={handleFileChange}
+            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+            accept=".pdf,.jpg,.jpeg,.png"
+          />
+          
+          {/* Show selected file from state */}
+          {documents.drivingLicenceUpload && documents.drivingLicenceUpload instanceof File && (
+            <p className="text-sm text-green-600 mt-2">✓ Selected: {documents.drivingLicenceUpload.name}</p>
+          )}
+          
+          {/* Show uploaded file from backend */}
+          {!documents.drivingLicenceUpload && documentUrls.drivingLicenceUpload && typeof documentUrls.drivingLicenceUpload === 'string' && documentUrls.drivingLicenceUpload.trim() && (
+            <div className="text-sm text-blue-600 mt-2">
+              <p>✓ Uploaded: <span className="font-semibold">{documentUrls.drivingLicenceUpload.split('/').pop()}</span></p>
+              <a 
+                href={documentUrls.drivingLicenceUpload} 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="text-blue-500 underline hover:text-blue-700"
+              >
+                View File
+              </a>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )}
+</div>
 
             {/* Bank Details Section */}
             <div>
